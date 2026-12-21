@@ -24,12 +24,14 @@
 #include <string>
 #include <vector>
 
-class wxCheckRadioBox;
-
 class GameSettings : public wxDialog
 {
     enum {
-        eventID_ScrnCtrlChange = wxID_HIGHEST+20,
+        eventID_DisplayModeChange = wxID_HIGHEST+20,
+        eventID_ResAdd,
+        eventID_ResUp,
+        eventID_ResDown,
+        eventID_ResRemove,
         eventID_Save,
         eventID_Cancel,
     };
@@ -37,24 +39,17 @@ class GameSettings : public wxDialog
     wxBoxSizer * topsizer;
     wxRadioBox * langRadio;
     wxRadioBox * scrshotRadio;
-    wxRadioBox * scrnControlRadio;
+    wxRadioBox * displayModeRadio;
     wxRadioBox * atmosFrequencyRadio;
     wxRadioBox * atmosVolumeRadio;
     wxTextCtrl * mouseSensitvTxtCtrl;
     wxCheckBox * censorChkBx;
     wxCheckBox * resmovChkBx;
     wxCheckBox * atmosChkBx;
-    // Resolution boxes
-    wxComboBox * resFailCombo;
-    wxComboBox * resMovieCombo;
-    wxComboBox * resMenuCombo;
-    wxCheckRadioBox *resIngameBox;
-    // Parent components for resolution boxes, used to re-create these boxes
-    wxPanel *resOtherPanel;
-    wxStaticBoxSizer* resMenuBoxSizer;
-    wxStaticBoxSizer* resMovieBoxSizer;
-    wxStaticBoxSizer* resFailBoxSizer;
-    wxStaticBoxSizer* resIngameBoxSizer;
+    // Resolutions list, and the panel which is disabled when the list is not used
+    wxPanel * resPanel;
+    wxListBox * resListBox;
+    wxComboBox * resCombo;
     // String parameters
     wxString installPath;
     wxString installType;
@@ -68,13 +63,17 @@ public:
     // event handlers
     void OnClose(wxCloseEvent& event);
     void OnShow(wxShowEvent& event);
-    void OnScreenCtrlChange(wxCommandEvent& event);
+    void OnDisplayModeChange(wxCommandEvent& event);
+    void OnResolutionAdd(wxCommandEvent& event);
+    void OnResolutionMove(wxCommandEvent& event);
+    void OnResolutionRemove(wxCommandEvent& event);
     void OnSave(wxCommandEvent& event);
     void OnCancel(wxCommandEvent& event);
 
-    void ChangeResolutionOptions(int scr_ctrl);
+    void UpdateResolutionsEnabled();
 
     void readConfiguration();
+    void readDisplaySettings();
     void writeConfiguration();
     int verifyConfiguration();
 private:

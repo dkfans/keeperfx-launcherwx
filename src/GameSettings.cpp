@@ -19,6 +19,7 @@
 #include "GameSettings.hpp"
 
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 #include <sys/stat.h>
@@ -31,9 +32,9 @@
 #include <wx/tokenzr.h>
 #include <wx/valnum.h>
 #include <wx/display.h>
-#include "wxCheckRadioBox.hpp"
 
-#define MAX_RESOLUTIONS 6
+#define MIN_RESOLUTION_WIDTH 320
+#define MIN_RESOLUTION_HEIGHT 200
 
 wxString supported_boolean_code[] = {
     _T("OFF"),
@@ -45,10 +46,26 @@ wxString supported_scrshotfmt_code[] = {
     _T("PNG"),
 };
 
-wxString screen_control_mode_text[] = {
+wxString display_mode_code[] = {
+    _T("WINDOWED"),
+    _T("BORDERLESS"),
+    _T("FULLSCREEN"),
+    _T("SPAN_ALL"),
+};
+
+wxString display_mode_text[] = {
+    _T("Windowed"),
+    _T("Borderless"),
     _T("Full screen"),
-    _T("Windowed mode"),
-    _T("Mixed modes"),
+    _T("Span all monitors"),
+};
+
+// Indexes in display_mode_code
+enum {
+    displayMode_Windowed = 0,
+    displayMode_Borderless,
+    displayMode_Fullscreen,
+    displayMode_SpanAll,
 };
 
 wxString supported_scrshotfmt_text[] = {
@@ -120,16 +137,16 @@ wxString supported_languages_text[] = {
 
 wxString tooltips_eng[] = {
     _T(""),
-    _T("Select up to six resolutions. Original resolutions are 320x200 and 640x400; Select the native resolution of your monitor, or something with the same aspect ratio. Switch between selected resolutions by pressing Alt+R during the game."),//1
-    _T("Here you can type your own resolution. Use \"WIDTHxHEIGHTxCOLOUR\" scheme. Replace last \"x\" with \"w\" for windowed mode. You can select max. 6 resolutions."),//2
-    _T("Screen resolution at which movies (ie. intro) will be played. It is highly recommended to keep this the same as your ingame resolution."),
-    _T("Screen resolution at which game menu is displayed. It is highly recommended to keep this the same as your ingame resolution."),
-    _T("Resolution used in case of screen setup failure. If the game cannot enter one of the selected resolutions (ie. in-game resolution), it will try to fall back into this resolution."),
+    _T("Sizes for the Windowed and Full screen modes. The first one is the startup size; press Alt+R during the game to step through the list, and the game remembers your choice. DESKTOP is the size of your desktop."),//1
+    _T("Select a size, or type your own as WIDTHxHEIGHT. The minimum is 320x200."),//2
+    _T("Add this size to the end of the list."),//3
+    _T("Move the selected size up or down in the list."),//4
+    _T("Remove the selected size from the list."),//5
     _T("Here you can select your language translation. This will affect the in-game messages, but also speeches during the game. Note that some campaigns may not support your language; in this case default one will be used."),
     _T("Enabling censorship will make only evil creatures to have blood, and will restrict death effect with exploding flesh. Originally, this was enabled in german language version."),
     _T("Increasing sensitivity will speed up the mouse in the game. This may also make the mouse less accurate, so be careful! Default value is 100; you can increase or decrease it at your will. Set it to 0 to disable the setting and use windows mouse speed instead."),
     _T("Captured screens can be saved in \"scrshots\" folder by pressing Shift+C during the game or inside menu."),
-    _T("Select whether the game should run in full screen, or as a window. If you've chosen window, you may want to use the Alt.input run option and modify keeperfx.cfg directly to configure your preferred windowed behavior."),
+    _T("Windowed and Full screen use the resolutions below. Borderless is a full screen window which always has the size of your desktop. Span all monitors is one borderless window over every monitor. Menus, movies and levels all use the same window."),//10
     _T("Write changes to \"keeperfx.cfg\" file."),
     _T("Abandon changes and close the window."),
     _T("Resize the movies to fill the full screen. Edit keeperfx.cfg directly for different resize methods."),
@@ -138,108 +155,25 @@ wxString tooltips_eng[] = {
     _T("Change how often an Atmospheric sound effect is played."),
 };
 
-wxString resolutions_ingame_full_init[] = {
-    //_T("320x200x8"),
-    //_T("640x400x8"),
-    //_T("640x480x8"),
-    //_T("320x200x32"),
-    _T("640x400x32"),
-    _T("640x480x32"),
-    _T("1024x768x32"),
-    _T("1280x800x32"),
-    //_T("1280x960x32"),
-    _T("1280x1024x32"),
-    _T("1366x768x32"),
-    _T("1440x900x32"),
-    _T("1536x864x32"),
-    _T("1600x900x32"),
-    _T("1600x1200x32"),
-    _T("1920x1080x32"),
-    _T("2560x1440x32"),
-    //_T("2560x1600x32"),
-    //_T("3840x2160x32"),
-    _T("3440x1440x32"),
-    _T("1680x1050x32"),
-    _T("1920x1200x32"),
-};
-
-wxString resolutions_movies_full_init[] = {
-    //_T("320x200x8"),
-    //_T("640x480x8"),
-    _T("320x200x32"),
-    _T("640x480x32"),
-    //_T("1024x768x32"),
-    _T("1366x768x32"),
-    _T("1536x864x32"),
-    _T("1920x1080x32"),
-};
-
-wxString resolutions_menu_full_init[] = {
-    _T("640x480x32"),
-    _T("1366x768x32"),
-    _T("1440x900x32"),
-    _T("1536x864x32"),
-    _T("1920x1080x32"),
-};
-
-wxString resolutions_failsafe_full_init[] = {
-    _T("640x480x32"),
-    _T("1366x768x32"),
-    _T("1440x900x32"),
-    _T("1536x864x32"),
-    _T("1920x1080x32"),
-};
-
-wxString resolutions_ingame_wind_init[] = {
-    //_T("320x200w8"),
-    //_T("640x400w8"),
-    //_T("640x480w8"),
-    //_T("320x200w32"),
-    _T("640x400w32"),
-    _T("640x480w32"),
-    _T("1024x768w32"),
-    _T("1280x800w32"),
-    //_T("1280x960w32"),
-    _T("1280x1024w32"),
-    _T("1366x768w32"),
-    _T("1440x900w32"),
-    _T("1536x864w32"),
-    _T("1600x900w32"),
-    _T("1600x1200w32"),
-    _T("1920x1080w32"),
-    _T("2560x1440w32"),
-    //_T("2560x1600w32"),
-    //_T("3840x2160w32"),
-    _T("3440x1440w32"),
-    _T("1680x1050w32"),
-    _T("1920x1200w32"),
-};
-
-wxString resolutions_movies_wind_init[] = {
-    //_T("320x200w8"),
-    //_T("640x480w8"),
-    _T("320x200w32"),
-    _T("640x480w32"),
-    //_T("1024x768w32"),
-    _T("1366x768w32"),
-    _T("1536x864w32"),
-    _T("1920x1080w32"),
-};
-
-wxString resolutions_menu_wind_init[] = {
-    _T("640x480w32"),
-    _T("1366x768w32"),
-    _T("1440x900w32"),
-    _T("1536x864w32"),
-    _T("1920x1080w32"),
-};
-
-wxString resolutions_failsafe_wind_init[] = {
-    _T("640x480w32"),
-    _T("1366x768w32"),
-    _T("1440x900w32"),
-    _T("1536x864w32"),
-    _T("1920x1080w32"),
+wxString resolutions_init[] = {
+    _T("DESKTOP"),
+    _T("640x400"),
+    _T("640x480"),
+    _T("1024x768"),
+    _T("1280x720"),
+    _T("1280x800"),
+    _T("1280x1024"),
+    _T("1366x768"),
+    _T("1440x900"),
+    _T("1536x864"),
+    _T("1600x900"),
+    _T("1600x1200"),
+    _T("1680x1050"),
+    _T("1920x1080"),
+    _T("1920x1200"),
+    _T("2560x1440"),
+    _T("3440x1440"),
+    _T("3840x2160"),
 };
 
 int optionIndexInArray(const wxString * arr, size_t arr_len, const wxString &option)
@@ -255,10 +189,52 @@ int optionIndexInArray(const wxString * arr, size_t arr_len, const wxString &opt
     return -1;
 }
 
+/** Reads a RESOLUTION word: DESKTOP or WxH. DESKTOP gives 0x0. */
+static bool parseResolution(const wxString &word, int &w, int &h)
+{
+    char tail;
+    w = h = 0;
+    if (word.CmpNoCase(wxT("DESKTOP")) == 0)
+        return true;
+    return (sscanf(word.mb_str(), " %d x %d%c", &w, &h, &tail) == 2) && (w > 0) && (h > 0);
+}
+
+/** Reads an INGAME_RES word the same way as the game does when it translates an old config. */
+static bool parseLegacyVideoMode(const wxString &word, int &mode, int &w, int &h)
+{
+    int bpp;
+    wxString upper = word.Upper();
+    if (upper.StartsWith(wxT("ALL"))) {
+        mode = displayMode_SpanAll;
+        w = h = 0;
+    } else if (upper.StartsWith(wxT("DESKTOP"))) {
+        mode = displayMode_Borderless;
+        w = h = 0;
+    } else if (sscanf(word.mb_str(), " %d x %d x %d", &w, &h, &bpp) == 3) {
+        mode = displayMode_Fullscreen;
+    } else if (sscanf(word.mb_str(), " %d x %d w %d", &w, &h, &bpp) == 3) {
+        mode = displayMode_Windowed;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static wxString resolutionText(int w, int h)
+{
+    if ((w == 0) && (h == 0))
+        return wxT("DESKTOP");
+    return wxString::Format(wxT("%dx%d"), w, h);
+}
+
 BEGIN_EVENT_TABLE(GameSettings, wxDialog)
     EVT_CLOSE(GameSettings::OnClose)
     EVT_SHOW(GameSettings::OnShow)
-    EVT_RADIOBOX(eventID_ScrnCtrlChange, GameSettings::OnScreenCtrlChange)
+    EVT_RADIOBOX(eventID_DisplayModeChange, GameSettings::OnDisplayModeChange)
+    EVT_BUTTON(eventID_ResAdd, GameSettings::OnResolutionAdd)
+    EVT_BUTTON(eventID_ResUp, GameSettings::OnResolutionMove)
+    EVT_BUTTON(eventID_ResDown, GameSettings::OnResolutionMove)
+    EVT_BUTTON(eventID_ResRemove, GameSettings::OnResolutionRemove)
     EVT_BUTTON(eventID_Save, GameSettings::OnSave)
     EVT_BUTTON(eventID_Cancel, GameSettings::OnCancel)
 END_EVENT_TABLE()
@@ -269,42 +245,44 @@ GameSettings::GameSettings(wxFrame *parent)
 {
     topsizer = new wxBoxSizer( wxVERTICAL );
 
-    resIngameBox = new wxCheckRadioBox(this, wxID_ANY, wxT("In-game resolutions"), NULL, NULL, 0, 0 );
-    resIngameBox->SetToolTip(tooltips_eng[1],tooltips_eng[2]);
-    resIngameBoxSizer = new wxStaticBoxSizer( resIngameBox, wxHORIZONTAL );
-    resIngameBoxSizer->Add(resIngameBox->rbPanel, 1, wxEXPAND); // for wxStaticBox, we're adding sizer instead of the actual wxStaticBox instance
-    topsizer->Add(resIngameBoxSizer, 1, wxEXPAND);
+    displayModeRadio = new wxRadioBox( this, eventID_DisplayModeChange, wxT("Display mode"), wxDefaultPosition, wxDefaultSize,
+        WXSIZEOF(display_mode_text), display_mode_text, 4, wxRA_SPECIFY_COLS );
+    displayModeRadio->SetToolTip(tooltips_eng[10]);
+    topsizer->Add(displayModeRadio, 0, wxEXPAND);
 
-    resOtherPanel = new wxPanel(this, wxID_ANY);
-    wxBoxSizer *resOtherPanelSizer = new wxBoxSizer( wxHORIZONTAL );
+    wxStaticBox *resBox = new wxStaticBox( this, wxID_ANY, wxT("Resolutions") );
+    resBox->SetToolTip(tooltips_eng[1]);
+    wxStaticBoxSizer *resBoxSizer = new wxStaticBoxSizer( resBox, wxHORIZONTAL );
+    resPanel = new wxPanel(this, wxID_ANY);
+    wxBoxSizer *resPanelSizer = new wxBoxSizer( wxHORIZONTAL );
     {
-        wxStaticBox *resMenuBox = new wxStaticBox(resOtherPanel, wxID_ANY, wxT("Menu resolution") );
-        resMenuBox->SetToolTip(tooltips_eng[4]);
-        resMenuBoxSizer = new wxStaticBoxSizer(resMenuBox, wxVERTICAL);
-        resMenuCombo = NULL;
-        resOtherPanelSizer->Add(resMenuBoxSizer, 1, wxALIGN_CENTER);
+        resListBox = new wxListBox(resPanel, wxID_ANY, wxDefaultPosition, wxSize(-1, 96), 0, NULL, wxLB_SINGLE);
+        resListBox->SetToolTip(tooltips_eng[1]);
+        resPanelSizer->Add(resListBox, 1, wxEXPAND);
+        resPanelSizer->AddSpacer(8);
 
-        wxStaticBox *resMovieBox = new wxStaticBox(resOtherPanel, wxID_ANY, wxT("Movies resolution") );
-        resMovieBox->SetToolTip(tooltips_eng[3]);
-        resMovieBoxSizer = new wxStaticBoxSizer(resMovieBox, wxHORIZONTAL);
-        resMovieCombo = NULL;
-        resOtherPanelSizer->Add(resMovieBoxSizer, 1, wxALIGN_CENTER);
-
-        wxStaticBox *resFailBox = new wxStaticBox(resOtherPanel, wxID_ANY, wxT("Failure resolution") );
-        resFailBox->SetToolTip(tooltips_eng[5]);
-        resFailBoxSizer = new wxStaticBoxSizer(resFailBox, wxVERTICAL);
-        resFailCombo = NULL;
-        resOtherPanelSizer->Add(resFailBoxSizer, 1, wxALIGN_CENTER);
-
-        ChangeResolutionOptions(2);
+        wxFlexGridSizer *resEditSizer = new wxFlexGridSizer(0, 2, 2, 2);
+        resCombo = new wxComboBox(resPanel, wxID_ANY, resolutions_init[0], wxDefaultPosition, wxDefaultSize,
+            WXSIZEOF(resolutions_init), resolutions_init, wxCB_DROPDOWN);
+        resCombo->SetToolTip(tooltips_eng[2]);
+        resEditSizer->Add(resCombo, 0, wxEXPAND);
+        wxButton *addBtn = new wxButton(resPanel, eventID_ResAdd, _T("&Add") );
+        addBtn->SetToolTip(tooltips_eng[3]);
+        resEditSizer->Add(addBtn, 0, wxEXPAND);
+        wxButton *upBtn = new wxButton(resPanel, eventID_ResUp, _T("Move &up") );
+        upBtn->SetToolTip(tooltips_eng[4]);
+        resEditSizer->Add(upBtn, 0, wxEXPAND);
+        wxButton *downBtn = new wxButton(resPanel, eventID_ResDown, _T("Move &down") );
+        downBtn->SetToolTip(tooltips_eng[4]);
+        resEditSizer->Add(downBtn, 0, wxEXPAND);
+        wxButton *removeBtn = new wxButton(resPanel, eventID_ResRemove, _T("&Remove") );
+        removeBtn->SetToolTip(tooltips_eng[5]);
+        resEditSizer->Add(removeBtn, 0, wxEXPAND);
+        resPanelSizer->Add(resEditSizer, 0, wxALIGN_TOP);
     }
-    resOtherPanel->SetSizer(resOtherPanelSizer);
-    topsizer->Add(resOtherPanel, 0, wxEXPAND);
-
-    scrnControlRadio = new wxRadioBox( this, eventID_ScrnCtrlChange, wxT("Screen control"), wxDefaultPosition, wxDefaultSize,
-        WXSIZEOF(screen_control_mode_text), screen_control_mode_text, 3, wxRA_SPECIFY_COLS );
-    scrnControlRadio->SetToolTip(tooltips_eng[10]);
-    topsizer->Add(scrnControlRadio, 0, wxEXPAND);
+    resPanel->SetSizer(resPanelSizer);
+    resBoxSizer->Add(resPanel, 1, wxEXPAND);
+    topsizer->Add(resBoxSizer, 1, wxEXPAND); // for wxStaticBox, we're adding sizer instead of the actual wxStaticBox instance
 
     langRadio = new wxRadioBox( this, wxID_ANY, wxT("Language"), wxDefaultPosition, wxSize(-1, -1),
         WXSIZEOF(supported_languages_text), supported_languages_text, 5, wxRA_SPECIFY_COLS);
@@ -407,171 +385,10 @@ GameSettings::~GameSettings()
     conf = NULL;
 }
 
-void GameSettings::ChangeResolutionOptions(int scr_ctrl)
+void GameSettings::UpdateResolutionsEnabled()
 {
-    {
-        // Get previous values
-        wxString resolutions[MAX_RESOLUTIONS];
-        size_t res_num,i;
-        res_num = MAX_RESOLUTIONS;
-        resIngameBox->GetSelected(resolutions, res_num);
-        // Prepare new options
-        wxString * arr_ptr;
-        size_t arr_size;
-        switch (scr_ctrl)
-        {
-        case 1:
-            // Replace all resolutions with windowed modes
-            for (i=0; i < res_num; i++) {
-                size_t n = resolutions[i].find_last_of("xwXW");
-                if (n > resolutions[i].find_first_of("xwXW"))
-                    resolutions[i].SetChar(n,'w');
-            }
-            arr_ptr = resolutions_ingame_wind_init;
-            arr_size = WXSIZEOF(resolutions_ingame_wind_init);
-            break;
-        case 0:
-            // Replace all resolutions with fullscreen modes
-            for (i=0; i < res_num; i++) {
-                size_t n = resolutions[i].find_last_of("xwXW");
-                if (n > resolutions[i].find_first_of("xwXW"))
-                    resolutions[i].SetChar(n,'x');
-            }
-            arr_ptr = resolutions_ingame_full_init;
-            arr_size = WXSIZEOF(resolutions_ingame_full_init);
-            break;
-        case 2:
-        default:
-            arr_ptr = resolutions_ingame_full_init;
-            arr_size = WXSIZEOF(resolutions_ingame_full_init);
-            break;
-        }
-        // Switch the list to new options
-        resIngameBox->ClearOptionCheckboxes();
-        resIngameBox->CreateOptionCheckboxes(arr_ptr, arr_ptr, arr_size, 3);
-        // Select resolution values
-        resIngameBox->SetSelected(MAX_RESOLUTIONS, resolutions, res_num);
-    }
-
-    {
-        wxString * arr_ptr;
-        size_t arr_size;
-        wxString resolution;
-        if (resMenuCombo != NULL)
-            resolution = resMenuCombo->GetValue();
-        switch (scr_ctrl)
-        {
-        case 1:
-            {
-                size_t n = resolution.find_last_of("xwXW");
-                if (n > resolution.find_first_of("xwXW"))
-                    resolution.SetChar(n,'w');
-            }
-            arr_ptr = resolutions_menu_wind_init;
-            arr_size = WXSIZEOF(resolutions_menu_wind_init);
-            break;
-        case 0:
-            {
-                size_t n = resolution.find_last_of("xwXW");
-                if (n > resolution.find_first_of("xwXW"))
-                    resolution.SetChar(n,'x');
-            }
-            arr_ptr = resolutions_menu_full_init;
-            arr_size = WXSIZEOF(resolutions_menu_full_init);
-            break;
-        case 2:
-        default:
-            arr_ptr = resolutions_menu_full_init;
-            arr_size = WXSIZEOF(resolutions_menu_full_init);
-            break;
-        }
-        resMenuBoxSizer->Clear();
-        delete resMenuCombo;
-        resMenuCombo = new wxComboBox(resOtherPanel, wxID_ANY, arr_ptr[0], wxDefaultPosition, wxDefaultSize, arr_size, arr_ptr, wxCB_DROPDOWN);
-        resMenuCombo->SetToolTip(tooltips_eng[4]);
-        resMenuBoxSizer->Add(resMenuCombo, 1, wxEXPAND);
-        resMenuCombo->SetValue(resolution);
-    }
-
-    {
-        wxString * arr_ptr;
-        size_t arr_size;
-        wxString resolution;
-        if (resMovieCombo != NULL)
-            resolution = resMovieCombo->GetValue();
-        switch (scr_ctrl)
-        {
-        case 1:
-            {
-                size_t n = resolution.find_last_of("xwXW");
-                if (n > resolution.find_first_of("xwXW"))
-                    resolution.SetChar(n,'w');
-            }
-            arr_ptr = resolutions_movies_wind_init;
-            arr_size = WXSIZEOF(resolutions_movies_wind_init);
-            break;
-        case 0:
-            {
-                size_t n = resolution.find_last_of("xwXW");
-                if (n > resolution.find_first_of("xwXW"))
-                    resolution.SetChar(n,'x');
-            }
-            arr_ptr = resolutions_movies_full_init;
-            arr_size = WXSIZEOF(resolutions_movies_full_init);
-            break;
-        case 2:
-        default:
-            arr_ptr = resolutions_movies_full_init;
-            arr_size = WXSIZEOF(resolutions_movies_full_init);
-            break;
-        }
-        resMovieBoxSizer->Clear();
-        delete resMovieCombo;
-        resMovieCombo = new wxComboBox(resOtherPanel, wxID_ANY, arr_ptr[0], wxDefaultPosition, wxDefaultSize, arr_size, arr_ptr, wxCB_DROPDOWN);
-        resMovieCombo->SetToolTip(tooltips_eng[3]);
-        resMovieBoxSizer->Add(resMovieCombo, 1, wxEXPAND);
-        resMovieCombo->SetValue(resolution);
-    }
-
-    {
-        wxString * arr_ptr;
-        size_t arr_size;
-        wxString resolution;
-        if (resFailCombo != NULL)
-            resolution = resFailCombo->GetValue();
-        switch (scr_ctrl)
-        {
-        case 1:
-            {
-                size_t n = resolution.find_last_of("xwXW");
-                if (n > resolution.find_first_of("xwXW"))
-                    resolution.SetChar(n,'w');
-            }
-            arr_ptr = resolutions_failsafe_wind_init;
-            arr_size = WXSIZEOF(resolutions_failsafe_wind_init);
-            break;
-        case 0:
-            {
-                size_t n = resolution.find_last_of("xwXW");
-                if (n > resolution.find_first_of("xwXW"))
-                    resolution.SetChar(n,'x');
-            }
-            arr_ptr = resolutions_failsafe_full_init;
-            arr_size = WXSIZEOF(resolutions_failsafe_full_init);
-            break;
-        case 2:
-        default:
-            arr_ptr = resolutions_failsafe_full_init;
-            arr_size = WXSIZEOF(resolutions_failsafe_full_init);
-            break;
-        }
-        resFailBoxSizer->Clear();
-        delete resFailCombo;
-        resFailCombo = new wxComboBox(resOtherPanel, wxID_ANY, arr_ptr[0], wxDefaultPosition, wxDefaultSize, arr_size, arr_ptr, wxCB_DROPDOWN);
-        resFailCombo->SetToolTip(tooltips_eng[5]);
-        resFailBoxSizer->Add(resFailCombo, 1, wxEXPAND);
-        resFailCombo->SetValue(resolution);
-    }
+    int mode = displayModeRadio->GetSelection();
+    resPanel->Enable((mode == displayMode_Windowed) || (mode == displayMode_Fullscreen));
 }
 
 void GameSettings::OnShow(wxShowEvent& event)
@@ -612,11 +429,50 @@ void GameSettings::OnClose(wxCloseEvent& event)
     EndModal(1);
 }
 
-void GameSettings::OnScreenCtrlChange(wxCommandEvent& event)
+void GameSettings::OnDisplayModeChange(wxCommandEvent& WXUNUSED(event))
 {
-    // Change screen control
-    ChangeResolutionOptions(event.GetInt());
-    Layout();
+    UpdateResolutionsEnabled();
+}
+
+void GameSettings::OnResolutionAdd(wxCommandEvent& WXUNUSED(event))
+{
+    int w, h;
+    wxString value = resCombo->GetValue().Trim(true).Trim(false).Lower();
+    bool valid = parseResolution(value, w, h);
+    if (valid && (w != 0))
+        valid = (w >= MIN_RESOLUTION_WIDTH) && (h >= MIN_RESOLUTION_HEIGHT);
+    if (!valid) {
+        wxMessageBox(_T("The resolution has to be DESKTOP or WIDTHxHEIGHT, for example 1920x1080. The minimum is 320x200."),
+            _T("Resolution not correct"), wxOK | wxICON_WARNING, this);
+        return;
+    }
+    value = resolutionText(w, h);
+    int index = resListBox->FindString(value);
+    if (index == wxNOT_FOUND)
+        index = resListBox->Append(value);
+    resListBox->SetSelection(index);
+}
+
+void GameSettings::OnResolutionMove(wxCommandEvent& event)
+{
+    int index = resListBox->GetSelection();
+    int target = index + ((event.GetId() == eventID_ResUp) ? -1 : 1);
+    if ((index == wxNOT_FOUND) || (target < 0) || (target >= (int)resListBox->GetCount()))
+        return;
+    wxString value = resListBox->GetString(index);
+    resListBox->Delete(index);
+    resListBox->Insert(value, target);
+    resListBox->SetSelection(target);
+}
+
+void GameSettings::OnResolutionRemove(wxCommandEvent& WXUNUSED(event))
+{
+    int index = resListBox->GetSelection();
+    if (index == wxNOT_FOUND)
+        return;
+    resListBox->Delete(index);
+    if (!resListBox->IsEmpty())
+        resListBox->SetSelection(wxMin(index, (int)resListBox->GetCount() - 1));
 }
 
 void GameSettings::OnSave(wxCommandEvent& WXUNUSED(event))
@@ -655,65 +511,7 @@ void GameSettings::readConfiguration()
     index = optionIndexInArray(supported_scrshotfmt_code, WXSIZEOF(supported_scrshotfmt_code), value);
     scrshotRadio->SetSelection((index>=0)?index:0);
 
-    int res_full_num = 0, res_wind_num = 0;
-    value = conf->Read(wxT("FRONTEND_RES"), wxT("640x480x32 640x480x32 640x480x32"));
-    {
-        wxStringTokenizer tokenz(value, wxT(" \t\r\n"));
-        index = 0;
-        while ( tokenz.HasMoreTokens() )
-        {
-            wxString param = tokenz.GetNextToken();
-            if (param.rfind('w') != wxString::npos)
-                res_wind_num++;
-            else
-                res_full_num++;
-            switch (index)
-            {
-            case 0:
-                resFailCombo->SetValue(param);
-                break;
-            case 1:
-                resMovieCombo->SetValue(param);
-                break;
-            case 2:
-                resMenuCombo->SetValue(param);
-                break;
-            }
-            index++;
-        }
-    }
-
-    value = conf->Read(wxT("INGAME_RES"), wxT("640x480x32 1024x768x32"));
-    {
-        wxString selected_resolutions[MAX_RESOLUTIONS];
-        size_t selected_num;
-        wxStringTokenizer tokenz(value, wxT(" \t\r\n"));
-        selected_num=0;
-        while ( tokenz.HasMoreTokens() && (selected_num < MAX_RESOLUTIONS) )
-        {
-            wxString param = tokenz.GetNextToken();
-            if (param.rfind('w') != wxString::npos)
-                res_wind_num++;
-            else
-                res_full_num++;
-            selected_resolutions[selected_num] = param;
-            selected_num++;
-        }
-        // Now we have the amount of fullscreen and windowed resolutions ready
-        if ((res_wind_num > 0) && (res_full_num > 0))
-            index = 2;
-        else if (res_wind_num > 0)
-            index = 1;
-        else
-            index = 0;
-        scrnControlRadio->SetSelection(index);
-        // SetSelection() doesn't generate event to update resolution options, so lrt's call it:
-        ChangeResolutionOptions(index);
-        Layout();
-        // Set in-game resolutions
-        resIngameBox->SetSelected(MAX_RESOLUTIONS, selected_resolutions, selected_num);
-
-    }
+    readDisplaySettings();
 
     index = conf->Read(wxT("POINTER_SENSITIVITY"), 100);
     value = wxString::Format(wxT("%d"), (int)index);
@@ -736,6 +534,42 @@ void GameSettings::readConfiguration()
     atmosVolumeRadio->SetSelection((index>=0)?index:0);
 }
 
+void GameSettings::readDisplaySettings()
+{
+    int w, h;
+    int mode = optionIndexInArray(display_mode_code, WXSIZEOF(display_mode_code),
+        conf->Read(wxT("DISPLAY_MODE"), wxEmptyString).Trim(true).Trim(false));
+    resListBox->Clear();
+    if ((mode >= 0) || conf->HasEntry(wxT("RESOLUTION")))
+    {
+        wxStringTokenizer tokenz(conf->Read(wxT("RESOLUTION"), wxEmptyString), wxT(" \t\r\n"));
+        while (tokenz.HasMoreTokens())
+        {
+            if (parseResolution(tokenz.GetNextToken(), w, h))
+                resListBox->Append(resolutionText(w, h));
+        }
+    }
+    else
+    {
+        // Config from before DISPLAY_MODE and RESOLUTION; the first entry decides about the mode
+        wxStringTokenizer tokenz(conf->Read(wxT("INGAME_RES"), wxEmptyString), wxT(" \t\r\n"));
+        while (tokenz.HasMoreTokens())
+        {
+            int entry_mode;
+            if (!parseLegacyVideoMode(tokenz.GetNextToken(), entry_mode, w, h))
+                continue;
+            if (mode < 0)
+                mode = entry_mode;
+            resListBox->Append(resolutionText(w, h));
+        }
+    }
+    if (resListBox->IsEmpty())
+        resListBox->Append(wxT("DESKTOP"));
+    displayModeRadio->SetSelection((mode >= 0) ? mode : displayMode_Borderless);
+    // SetSelection() doesn't generate event
+    UpdateResolutionsEnabled();
+}
+
 int GameSettings::verifyConfiguration()
 {
     return 2;
@@ -743,27 +577,24 @@ int GameSettings::verifyConfiguration()
 
 void GameSettings::writeConfiguration()
 {
-    wxString resolutions[MAX_RESOLUTIONS];
-    size_t res_num,i;
     wxString strValue;
     conf->Write(wxT("INSTALL_PATH"), installPath);
     //conf->Write(wxT("INSTALL_TYPE"), installType);
     //conf->Write(wxT("KEYBOARD"), keybLayout);
     conf->Write(wxT("LANGUAGE"), supported_languages_code[langRadio->GetSelection()]);
     conf->Write(wxT("SCREENSHOT"), supported_scrshotfmt_code[scrshotRadio->GetSelection()]);
-    strValue = wxString::Format(wxT("%s %s %s"), resFailCombo->GetValue(), resMovieCombo->GetValue(), resMenuCombo->GetValue());
-    conf->Write(wxT("FRONTEND_RES"), strValue);
-    res_num = MAX_RESOLUTIONS;
-    resIngameBox->GetSelected(resolutions, res_num);
-    if (res_num == 0)
-        strValue = resFailCombo->GetValue();
-    else
-        strValue = resolutions[0];
-    for (i=1; i < res_num; i++) {
-        strValue.Append(" ");
-        strValue.Append(resolutions[i]);
+    conf->Write(wxT("DISPLAY_MODE"), display_mode_code[displayModeRadio->GetSelection()]);
+    for (unsigned int i=0; i < resListBox->GetCount(); i++) {
+        if (i > 0)
+            strValue.Append(" ");
+        strValue.Append(resListBox->GetString(i));
     }
-    conf->Write(wxT("INGAME_RES"), strValue);
+    if (strValue.IsEmpty())
+        strValue = wxT("DESKTOP");
+    conf->Write(wxT("RESOLUTION"), strValue);
+    // Replaced by the two options above
+    conf->DeleteEntry(wxT("FRONTEND_RES"));
+    conf->DeleteEntry(wxT("INGAME_RES"));
     conf->Write(wxT("POINTER_SENSITIVITY"), mouseSensitvTxtCtrl->GetValue());
     conf->Write(wxT("CENSORSHIP"), supported_boolean_code[censorChkBx->GetValue()]);
     conf->Write(wxT("RESIZE_MOVIES"), supported_boolean_code[resmovChkBx->GetValue()]);
